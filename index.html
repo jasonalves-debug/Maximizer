@@ -119,6 +119,10 @@ th{color:var(--muted);font-size:14px;font-weight:700}
 .counter b{min-width:38px;text-align:center;font-family:var(--display);font-size:30px;font-weight:800}
 .group-title{font-family:Figtree,sans-serif;font-size:16px;font-weight:800;color:var(--pine);letter-spacing:0;margin:26px 0 10px}
 .status{font-weight:700;margin:12px 0 4px}
+.saved{margin:18px 0 6px;padding:16px 18px;background:#fff;border:1.5px solid var(--pine-soft);border-radius:16px}
+.saved h3{font-size:18px;margin:0 0 8px}
+.savedrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.savedrow b{display:block}.savedrow span{color:var(--muted);font-size:15px}
 .alloc{padding:0;overflow:hidden;border-color:#BFE0D8}
 .allochead{background:var(--pine-soft);padding:20px 22px 16px}
 .allochead h2{font-size:24px}.allochead p{margin:0 0 12px;color:var(--muted);font-size:16px}
@@ -126,7 +130,7 @@ th{color:var(--muted);font-size:14px;font-weight:700}
 .allocbar i{display:block;height:100%}.allocbar .rest{flex:1}
 .allocline{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}
 .allocline .ok{color:var(--pine-deep)}.allocline .bad{color:var(--warn-ink)}
-.linkbtn{border:0;background:none;color:var(--pine-deep);text-decoration:underline;font-weight:700;cursor:pointer;padding:8px}
+.allocline .linkbtn{color:var(--pine-deep);font-weight:700;font-size:16px}
 .arow{padding:16px 22px;border-top:1px solid var(--line)}
 .arowtop{display:flex;align-items:center;gap:12px}
 .arowtop h3{margin:0;font-size:19px;flex:1}
@@ -216,6 +220,7 @@ footer p{margin:0 0 8px;max-width:78ch}
     <h1>Answer a few questions. Get your best days off.</h1>
     <p class="lede">Enter how much vacation you have. The tool picks the exact days that turn it into the longest breaks, then gives you a calendar to add to your phone. Health coverage works the same way.</p>
     <div class="cta"><button class="btn" data-go="vacationView">Show me my best days off</button><button class="btn secondary" data-go="benefitsView">Plan my health coverage</button></div>
+    <div id="savedPlans" class="saved hidden"></div>
     <p class="note">Free, no sign-up. Everything you enter stays on this device.</p>
   </div>
   <div class="demo" aria-hidden="true">
@@ -839,7 +844,11 @@ W.V=makeWizard($('wizV'),stepsV,()=>{vState.done=true;renderBlackPicker();render
 W.B=makeWizard($('wizB'),stepsB,()=>{bState.done=true;bState.locks={};syncB();renderBenefits();$('wizB').classList.add('hidden');$('resB').classList.remove('hidden');window.scrollTo(0,0)},()=>bState.done,()=>{syncB();renderBenefits();openPlanner('B')});
 
 /* ---------- navigation + wiring ---------- */
-function show(v){$('toast').classList.add('hidden');$('home').classList.toggle('hidden',v!=='home');$$('.view').forEach(x=>x.classList.toggle('active',x.id===v));$$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.view===v));store.set('useYourDaysTab',v);window.scrollTo(0,0);if(v==='vacationView')openPlanner('V');if(v==='benefitsView')openPlanner('B')}
+function renderSaved(){const el=$('savedPlans'),items=[];
+ try{const n=Object.keys(vState.selected||{}).length;if(vState.done&&n)items.push(['vacationView','Your time-off plan',`${n} day${n===1?'':'s'} planned`]);const m=(bState.selected||[]).length;if(bState.done&&m)items.push(['benefitsView','Your coverage plan',`${m} service${m===1?'':'s'} planned`])}catch(e){}
+ el.classList.toggle('hidden',!items.length);el.innerHTML=items.length?`<h3>Saved on this device</h3>`+items.map(i=>`<div class="savedrow"><div><b>${i[1]}</b><span>${i[2]}</span></div><button class="btn small" data-go="${i[0]}">View</button></div>`).join('')+`<p class="note" style="margin:8px 0 0">Open it any time, no export needed. It's gone if you clear your browser data or tap Start over.</p>`:'';
+ el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go))}
+function show(v){$('toast').classList.add('hidden');$('home').classList.toggle('hidden',v!=='home');$$('.view').forEach(x=>x.classList.toggle('active',x.id===v));$$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.view===v));store.set('useYourDaysTab',v);window.scrollTo(0,0);if(v==='vacationView')openPlanner('V');if(v==='benefitsView')openPlanner('B');if(v==='home')renderSaved()}
 $$('.tab').forEach(t=>t.onclick=()=>show(t.dataset.view));
 $$('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
 $('homeLink').onclick=e=>{e.preventDefault();show('home')};
