@@ -268,7 +268,7 @@ footer p{margin:0 0 8px;max-width:78ch}
       <div class="dy-only"><div class="row"><div class="field"><label for="floatNew">New float per year (<span class="u">hrs</span>)</label><input id="floatNew" type="number" min="0" placeholder="0"></div><div class="field"><label for="floatCap">Float maximum (<span class="u">hrs</span>)</label><input id="floatCap" type="number" min="0" placeholder="none"></div></div>
       <div class="field"><span class="lbl">Months new float time is added</span><div id="floatMonthPicker" class="row"></div></div>
       <div class="field"><label for="payday">A payday (optional)</label><input id="payday" type="date"><p class="hint">Vacation is added each pay, every 2 weeks. With a payday the timing is exact; without one, the plan counts from the date you entered your balance, which is a little cautious.</p></div></div>
-      <div class="field"><label for="target"><span class="up-only">Vacation to save for next year</span><span class="dy-only">Balance to keep at year-end</span> (<span class="u">hrs</span>)</label><input id="target" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label for="target"><span class="up-only">Vacation to save for next year</span><span class="dy-only">Never let my bank go below</span> (<span class="u">hrs</span>)</label><input id="target" type="number" min="0" placeholder="0"></div>
     </div>
     <div>
       <div class="field"><label for="fullWeeks">Full weeks off</label><select id="fullWeeks"><option>0</option><option selected>1</option><option>2</option><option>3</option><option>4</option></select></div>
@@ -411,13 +411,13 @@ function firstPayAfter(x){if(!$('payday').value)return addDays(x,14);let d=addDa
 function floatCredits(y){const out={},R=vState.balDate?parse(vState.balDate):planStart(y),amt=(+$('floatNew').value||0)*uMul();if(!amt)return out;
  const ms=(vState.floatMonths&&vState.floatMonths.length)?vState.floatMonths:[0];for(let Y=R.getFullYear();Y<=win().e.getFullYear();Y++)for(const m of ms){const d=$('payday').value?firstPayAfter(addDays(D(Y,m,1),-1)):D(Y,m,15);out[key(d)]=(out[key(d)]||0)+amt/ms.length}return out}
 function useMap(y,S,type,extra){const h=dayH(),u={},w=win();for(const[k,x]of Object.entries(S))if(k>=w.sk&&k<=w.ek&&x.t===type)u[k]=(u[k]||0)+x.f*h;if(extra)for(const[k,x]of extra)u[k]=(u[k]||0)+x;return u}
-function runBank(y,use,start,credit,cap){const P=planStart(y),E=win().e;let R=vState.balDate?parse(vState.balDate):P;if(R>P)R=P;
- let bal=start,min=Infinity,peak=-Infinity,forf=0,pre=0,firstForf=null,firstNeg=null,atP=null,credits=0;
+function runBank(y,use,start,credit,cap,floor=0){const P=planStart(y),E=win().e;let R=vState.balDate?parse(vState.balDate):P;if(R>P)R=P;
+ let bal=start,min=Infinity,peak=-Infinity,forf=0,pre=0,firstForf=null,firstNeg=null,firstLow=null,atP=null,credits=0;
  for(let d=R;d<=E;d=addDays(d,1)){const k=key(d),inPlan=d>=P;if(inPlan&&atP===null)atP=bal;
   if(d>R){const c=credit(d,k);if(c){bal+=c;if(inPlan)credits+=c;if(bal>cap+1e-9){const lost=bal-cap;bal=cap;if(inPlan){forf+=lost;if(!firstForf)firstForf=k}else pre+=lost}}}
-  if(inPlan){if(use[k]){bal-=use[k];if(bal<-1e-6&&!firstNeg)firstNeg={k,short:-bal}}if(bal<min)min=bal;if(bal>peak)peak=bal}}
- if(atP===null)atP=bal;return{min,peak,forf,pre,firstForf,firstNeg,end:bal,atP,credits}}
-function sim(y,S,extra){const pp=perPay();return runBank(y,useMap(y,S,'vacation',extra),(+$('startVacation').value||0)*uMul(),d=>isPayday(d)?pp:0,capH())}
+  if(inPlan){if(use[k]){bal-=use[k];if(bal<-1e-6&&!firstNeg)firstNeg={k,short:-bal};if(floor>0&&bal<floor-1e-6&&!firstLow)firstLow={k,bal}}if(bal<min)min=bal;if(bal>peak)peak=bal}}
+ if(atP===null)atP=bal;return{min,peak,forf,pre,firstForf,firstNeg,firstLow,end:bal,atP,credits}}
+function sim(y,S,extra){const pp=perPay();return runBank(y,useMap(y,S,'vacation',extra),(+$('startVacation').value||0)*uMul(),d=>isPayday(d)?pp:0,capH(),daily()?V().target:0)}
 function fsim(y,S,extra){const c=floatCredits(y);return runBank(y,useMap(y,S,'float',extra),(+$('floatTotal').value||0)*uMul(),(d,k)=>c[k]||0,fCapH())}
 function usable(y){const{start,annual,target}=V();if(!daily())return start+annual-target;const r=sim(y,{});return r.atP+r.credits-target}
 function floatUsable(y){if(!daily())return V().floatAvail;const r=fsim(y,{});return r.atP+r.credits}
@@ -447,7 +447,7 @@ function buildPlan(){const before=JSON.stringify(vState.selected),{y,h,start,ann
  for(const k of Object.keys(S))if(k>=W.sk&&k<=W.ek)delete S[k];
  const ps=key(planStart(y)),use0=usable(y);let vac=Math.max(0,Math.floor(use0/h+1e-9)),flt=Math.floor(floatAvail/h+1e-9);const fltHalf=floatAvail-flt*h>=h/2-1e-9,notes=[];
  const blk=blkWin(),freeA=k=>k>=W.sk&&k<=W.ek&&k>=ps&&!isWkd(parse(k))&&!hol[k]&&!S[k],free=k=>freeA(k)&&!blk.has(k);
- const fits=(k,hrs)=>{if(!daily())return true;const b=sim(y,S).min,a=sim(y,S,[[k,hrs]]).min;return a>=Math.min(0,b)-1e-6};
+ const fits=(k,hrs)=>{if(!daily())return true;const b=sim(y,S).min,a=sim(y,S,[[k,hrs]]).min;return a>=Math.min(target,b)-1e-6};
  const floatOK=(k,hrs)=>{if(!daily())return true;const b=fsim(y,S).min,a=fsim(y,S,[[k,hrs]]).min;return a>=Math.min(0,b)-1e-6};
  const take=k=>{if(!free(k))return false;if(flt>0&&floatOK(k,h)){S[k]={t:'float',f:1};flt--;return true}if(vac>0&&fits(k,h)){S[k]={t:'vacation',f:1};vac--;return true}return false};
  const weekFits=days=>{const added=[];let ok=true;for(const k of days.slice(Math.min(flt,days.length))){if(!fits(k,h)){ok=false;break}S[k]={t:'vacation',f:1};added.push(k)}added.forEach(k=>delete S[k]);return ok};
@@ -524,7 +524,7 @@ function render(){const{y,h,start,annual,target}=V(),floatAvail=floatUsable(y),h
  if(end<0)al.push(['',`This plan uses ${fmtU(-end)} more vacation than you have.`]);
  else if(end>target+h/2-1e-9){const extra=Math.floor((end-target)/h*2+1e-9)/2;al.push(['',`You'd finish the year with ${fmtU(end)}${daily()?' in your bank':' of vacation'}. Add ${extra===.5?'a half day':num(extra)+' more days'} to get down to ${target?'the '+fmtU(target)+' you want to save':'zero'}.`])}
  else al.push(['good',target?`On track: you'll use your vacation and save ${fmtU(end)} for next year.`:`On track: you'll use all your vacation this year.`]);
-  if(end>=0&&annual>0){const nx=Math.max(0,end+annual-target),diff=Math.floor((vac-nx)/h*2+1e-9)/2,keep=target?` while keeping ${fmtU(target)}`:'';al.push([diff>=.5?'':'good',`Next year: you'll start with ${fmtU(end)} and earn ${fmtU(annual)}, so about ${num(Math.floor(nx/h*2+1e-9)/2)} vacation days to use${keep}.`+(diff>=.5?` That's ${diff===.5?'a half day':num(diff)+' days'} fewer than this plan, because this plan also spends your starting balance. To plan the same amount every year, pick "Same every year" in your answers.`:` That matches this plan, so you can repeat it every year.`)])}
+  if(end>=0&&annual>0){const nx=Math.max(0,end+annual-target),diff=Math.floor((vac-nx)/h*2+1e-9)/2,keep=target?` while keeping ${fmtU(target)}`:'';al.push(['good',`Next year: you'll start with ${fmtU(end)} and earn ${fmtU(annual)}, so about ${num(Math.floor(nx/h*2+1e-9)/2)} vacation days${keep}.`+(diff>=.5?` This year has ${diff===.5?'a half day':num(diff)+' days'} more because it also uses the ${fmtU(Math.max(0,start-target))} you have above that now. After this year, each year settles at what you earn.`:` That matches this plan, so you can repeat it every year.`)])}
  if(vac/h<10-1e-9&&(daily()||win().sk===key(D(y,0,1))))al.push(['',`You've planned ${num(vac/h)} vacation day${vac===h?'':'s'} ${daily()?'in the next 12 months':'this year'}. Most policies, and Ontario's employment rules, require taking at least 2 weeks (10 days) a year.`]);
  const fl=floatAvail-flt;if(fl<-1e-9)al.push(['',`You've planned ${fmtU(-fl)} more personal or float time than you have.`]);else if(fl>=h/2-1e-9)al.push(['',`${fmtU(fl)} of personal or float time isn't planned yet. It's usually lost if you don't use it.`]);
 if(sm){const P=planStart(y);
@@ -532,8 +532,9 @@ if(sm){const P=planStart(y);
   if(fs.firstNeg)al.unshift(['',`On ${fmt(parse(fs.firstNeg.k),{month:'long',day:'numeric'})} you'd use float time before it has been added to your bank. Move that day later.`]);
   if(fs.forf>.5)al.unshift(['',`Around ${fmt(parse(fs.firstForf),{month:'long',day:'numeric'})} your float balance would pass its ${fmtU(fCapH())} maximum and you'd lose ${fmtU(fs.forf)}. Use a float day before then.`]);
   if(sm.forf>.5)al.unshift(['',`Around ${fmt(parse(sm.firstForf),{month:'long',day:'numeric'})} your balance would hit your ${fmtU(capH())} maximum, and you'd lose about ${fmtU(sm.forf)} of vacation. Take more days before then.`]);
+  if(sm.firstLow&&!sm.firstNeg)al.unshift(['',`On ${fmt(parse(sm.firstLow.k),{month:'long',day:'numeric'})} your bank would drop to ${fmtU(sm.firstLow.bal)}, below the ${fmtU(target)} you want to keep. Move that break later, or tap Rebuild my plan in All settings.`]);
   if(sm.firstNeg)al.unshift(['',`By ${fmt(parse(sm.firstNeg.k),{month:'long',day:'numeric'})} you'd be ${fmtU(sm.firstNeg.short)} short, because you won't have earned enough yet. Move that break later, or tap Rebuild my plan in All settings.`]);
-  if(!sm.forf&&!sm.firstNeg&&al[0]&&al[0][0]==='good'&&capH()<Infinity)al[0][1]=`On track: your balance stays under your ${fmtU(capH())} maximum all year (highest ${fmtU(sm.peak)}) and ends at ${fmtU(end)}.`}
+  if(!sm.forf&&!sm.firstNeg&&!sm.firstLow&&al[0]&&al[0][0]==='good'&&capH()<Infinity)al[0][1]=`On track: your balance stays ${target?`between ${fmtU(target)} and `:'under '}your ${fmtU(capH())} maximum all year (lowest ${fmtU(sm.min)}, highest ${fmtU(sm.peak)}) and ends at ${fmtU(end)}.`}
  if(al.some(x=>x[0]!=='good'))al=al.filter(x=>x[0]!=='good');
  $('alerts').innerHTML=al.map(([c,t])=>`<div class="alert ${c}">${t}</div>`).join('');
  renderBreaks(bs,h,S);saveV()}
@@ -782,8 +783,8 @@ const stepsV=[
   read:r=>{if(!wFloat)return'Pick No or Yes.';if(wFloat==='no'){$('floatTotal').value='';$('floatNew').value='';$('floatCap').value='';return}
    const v=val(r,'#wFloat');if(!daily()){if(!(+v>0))return'Enter how many personal or float days you have.';$('floatTotal').value=+v;return}
    const n=+val(r,'#wFloatNew')||0;if(!(+v>0)&&!n)return'Enter what you have now or what you get each year.';if(n&&!(vState.floatMonths||[]).length)return'Pick the month or months it is added.';$('floatTotal').value=+v||'';$('floatNew').value=n||'';$('floatCap').value=+val(r,'#wFloatCap')||'';vState.balDate=vState.balDate||key(todayD())}},
- {q:()=>daily()?'How much do you want left in your bank at the end of the year?':'Do you want to save any vacation for next year?',help:()=>daily()?'A cushion is fine, since your balance does not expire. The plan keeps you under your maximum either way.':'Only if your employer lets vacation carry over.',
-  html:()=>{const t=+$('target').value,st=+$('startVacation').value;wKeep=t>0?(Math.abs(t-st)<1e-9?'repeat':'yes'):'no';return optsHtml([['repeat','Same every year','Use only what you earn each year, so you can repeat this plan every year.'],['no','Use it all now',daily()?'Brings your bank to zero. Next year you only have what you earn.':'Nothing carries over. Next year you only have what you get.'],['yes','Keep some','Choose how much stays in your bank.']],wKeep)+`<div class="wfield ${wKeep==='yes'?'':'hidden'}" id="wKeepBox"><label for="wKeep">How much?</label><div class="money"><input id="wKeep" type="number" min="0" inputmode="decimal" value="${$('target').value||''}"><span>${unitWord()}</span></div></div>`},
+ {q:()=>daily()?'What\'s the lowest your bank should ever go?':'Do you want to save any vacation for next year?',help:()=>daily()?'Your plan never lets the balance drop below this, on any day. It uses everything above it, and stays under your maximum.':'Only if your employer lets vacation carry over.',
+  html:()=>{const t=+$('target').value,st=+$('startVacation').value;wKeep=t>0?(Math.abs(t-st)<1e-9?'repeat':'yes'):'no';return optsHtml([['repeat','Same every year','Use only what you earn each year, so you can repeat this plan every year.'],['no','Use it all now',daily()?'Brings your bank to zero. Next year you only have what you earn.':'Nothing carries over. Next year you only have what you get.'],['yes',daily()?'Never below an amount':'Keep some',daily()?'For example 35 h. Uses everything above it.':'Choose how much stays in your bank.']],wKeep)+`<div class="wfield ${wKeep==='yes'?'':'hidden'}" id="wKeepBox"><label for="wKeep">How much?</label><div class="money"><input id="wKeep" type="number" min="0" inputmode="decimal" value="${$('target').value||''}"><span>${unitWord()}</span></div></div>`},
   bind:(r,go)=>pickOpts(r,v=>{wKeep=v;r.querySelector('#wKeepBox').classList.toggle('hidden',v!=='yes');if(v==='no')go();else r.querySelector('#wKeep').focus()}),
   read:r=>{if(wKeep==='no'){$('target').value='';return}if(wKeep==='repeat'){$('target').value=$('startVacation').value>0?$('startVacation').value:'';return}const v=+val(r,'#wKeep');if(!(v>0))return'Enter how much to keep, or pick another option.';$('target').value=v}},
  {q:'What kind of time off do you want?',help:'Pick one. You can change it later.',
