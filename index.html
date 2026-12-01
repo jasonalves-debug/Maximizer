@@ -93,6 +93,7 @@ summary{cursor:pointer;font-weight:700}
 .month h3{margin:0;padding:12px 12px 4px;font-size:18px}
 .days{display:grid;grid-template-columns:repeat(7,1fr);padding:4px 6px 8px;gap:3px}
 .dow{text-align:center;font-size:12px;color:var(--muted);font-weight:700;padding:2px}
+.mbal{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:15px;color:var(--muted)}.mbal b{color:var(--ink)}.mbal.low b{color:var(--rose)}
 .day{min-height:40px;border-radius:8px;padding:4px 5px;font-size:15px;position:relative;border:1.5px solid transparent;background:none;text-align:left;line-height:1.2}
 button.day{cursor:pointer}
 button.day:hover,button.day:focus-visible{border-color:var(--ink);outline:none}
@@ -412,11 +413,11 @@ function floatCredits(y){const out={},R=vState.balDate?parse(vState.balDate):pla
  const ms=(vState.floatMonths&&vState.floatMonths.length)?vState.floatMonths:[0];for(let Y=R.getFullYear();Y<=win().e.getFullYear();Y++)for(const m of ms){const d=$('payday').value?firstPayAfter(addDays(D(Y,m,1),-1)):D(Y,m,15);out[key(d)]=(out[key(d)]||0)+amt/ms.length}return out}
 function useMap(y,S,type,extra){const h=dayH(),u={},w=win();for(const[k,x]of Object.entries(S))if(k>=w.sk&&k<=w.ek&&x.t===type)u[k]=(u[k]||0)+x.f*h;if(extra)for(const[k,x]of extra)u[k]=(u[k]||0)+x;return u}
 function runBank(y,use,start,credit,cap,floor=0){const P=planStart(y),E=win().e;let R=vState.balDate?parse(vState.balDate):P;if(R>P)R=P;
- let bal=start,min=Infinity,peak=-Infinity,forf=0,pre=0,firstForf=null,firstNeg=null,firstLow=null,atP=null,credits=0;
+ let bal=start,min=Infinity,peak=-Infinity,forf=0,pre=0,firstForf=null,firstNeg=null,firstLow=null,atP=null,credits=0;const me={};
  for(let d=R;d<=E;d=addDays(d,1)){const k=key(d),inPlan=d>=P;if(inPlan&&atP===null)atP=bal;
   if(d>R){const c=credit(d,k);if(c){bal+=c;if(inPlan)credits+=c;if(bal>cap+1e-9){const lost=bal-cap;bal=cap;if(inPlan){forf+=lost;if(!firstForf)firstForf=k}else pre+=lost}}}
-  if(inPlan){if(use[k]){bal-=use[k];if(bal<-1e-6&&!firstNeg)firstNeg={k,short:-bal};if(floor>0&&bal<floor-1e-6&&!firstLow)firstLow={k,bal}}if(bal<min)min=bal;if(bal>peak)peak=bal}}
- if(atP===null)atP=bal;return{min,peak,forf,pre,firstForf,firstNeg,firstLow,end:bal,atP,credits}}
+  if(inPlan){if(use[k]){bal-=use[k];if(bal<-1e-6&&!firstNeg)firstNeg={k,short:-bal};if(floor>0&&bal<floor-1e-6&&!firstLow)firstLow={k,bal}}if(bal<min)min=bal;if(bal>peak)peak=bal;if(addDays(d,1).getDate()===1||+d===+E)me[d.getFullYear()+'-'+d.getMonth()]=bal}}
+ if(atP===null)atP=bal;return{min,peak,forf,pre,firstForf,firstNeg,firstLow,end:bal,atP,credits,me}}
 function sim(y,S,extra){const pp=perPay();return runBank(y,useMap(y,S,'vacation',extra),(+$('startVacation').value||0)*uMul(),d=>isPayday(d)?pp:0,capH(),daily()?V().target:0)}
 function fsim(y,S,extra){const c=floatCredits(y);return runBank(y,useMap(y,S,'float',extra),(+$('floatTotal').value||0)*uMul(),(d,k)=>c[k]||0,fCapH())}
 function usable(y){const{start,annual,target}=V();if(!daily())return start+annual-target;const r=sim(y,{});return r.atP+r.credits-target}
@@ -500,12 +501,14 @@ function render(){const{y,h,start,annual,target}=V(),floatAvail=floatUsable(y),h
  const cal=$('calendar');cal.innerHTML='';
  const months=[];if(daily()){for(let d=D(W.s.getFullYear(),W.s.getMonth(),1);d<=W.e;d=D(d.getFullYear(),d.getMonth()+1,1))months.push([d.getFullYear(),d.getMonth()])}else for(let m=0;m<12;m++)months.push([y,m]);
  const multiYear=months[0][0]!==months[months.length-1][0];
+ const meBal=(()=>{if(daily())return sim(V().y,S).me;const o={};let b=start+annual;for(const[Y,mm]of months){for(const[k,x]of Object.entries(S))if(x.t!=='float'&&k.startsWith(Y+'-'+pad(mm+1)+'-'))b-=x.f*h;o[Y+'-'+mm]=b}return o})();
  for(const[Y,m]of months){const y=Y;let html=`<div class="month"><h3>${D(y,m,1).toLocaleString('en-CA',{month:'long'})}${multiYear?' '+y:''}</h3><div class="days">`+['S','M','T','W','T','F','S'].map(x=>`<div class="dow">${x}</div>`).join('');
   for(let i=0;i<D(y,m,1).getDay();i++)html+='<div></div>';
   for(let d=1,n=new Date(y,m+1,0).getDate();d<=n;d++){const dt=D(y,m,d),k=key(dt),wk=isWkd(dt),s=S[k];
    const cls='day'+(wk?' weekend':'')+(hol[k]?' holiday':'')+(!wk&&!hol[k]&&!s&&blk.has(k)?' blocked':'')+(s?' '+s.t+(s.f<1?' half':''):'')+(s&&s.w?' week':'');
    const label=s?(s.f<1?'half day ':'')+(s.t==='float'?'personal day':'vacation'):blk.has(k)?"a time you can't take off":'tap to plan time off';
    html+=wk||hol[k]||(daily()&&!inWin(k))?`<div class="${cls}${daily()&&!inWin(k)?' weekend':''}" title="${hol[k]||''}">${d}</div>`:`<button class="${cls}" data-k="${k}" title="${label}" aria-label="${fmt(dt)}: ${label}">${d}${s&&s.f<1?'<span class="mk">½</span>':''}</button>`}
+  {const b=meBal[y+'-'+m];if(b!=null)html+=`</div><p class="mbal${b<(daily()?target:0)-1e-6?' low':''}">Bank at month end: <b>${fmtU(b)}</b></p><div>`}
   cal.insertAdjacentHTML('beforeend',html+'</div></div>')}
  cal.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>clickDay(b.dataset.k));
  let vac=0,flt=0;for(const[k,s]of Object.entries(S))if(k>=W.sk&&k<=W.ek){if(s.t==='float')flt+=s.f*h;else vac+=s.f*h}
