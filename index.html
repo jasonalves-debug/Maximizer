@@ -377,7 +377,7 @@ const INPUTS=['year','dayHours','startVacation','earned','floatTotal','floatNew'
 const dayH=()=>+$('dayHours').value||7.5;
 function V(){const h=dayH(),m=vState.unit==='days'?h:1;return{y:+$('year').value||new Date().getFullYear(),h,start:(+$('startVacation').value||0)*m,annual:(+$('earned').value||0)*m,floatAvail:(+$('floatTotal').value||0)*m,target:(+$('target').value||0)*m}}
 const fmtU=hrs=>{const h=dayH();if(vState.unit==='days'){const d=hrs/h;return num(d)+(Math.abs(d-1)<1e-9?' day':' days')}return num(hrs)+' h'};
-function saveV(){const inputs={};INPUTS.forEach(id=>inputs[id]=$(id).value);store.set('useYourDaysPlan',{v:2,selected:vState.selected,weekStarts:vState.weekStarts,holidays:vState.holidays,bridges:vState.bridges,province:vState.province,unit:vState.unit,done:vState.done,black:vState.black,monthEnd:vState.monthEnd,monthStart:vState.monthStart,repeat:!!vState.repeat,balDate:vState.balDate,floatMonths:vState.floatMonths});store.set('useYourDaysInputs',inputs)}
+function saveV(){const inputs={};INPUTS.forEach(id=>inputs[id]=$(id).value);store.set('useYourDaysPlan',{v:2,selected:vState.selected,weekStarts:vState.weekStarts,holidays:vState.holidays,bridges:vState.bridges,province:vState.province,unit:vState.unit,done:vState.done,black:vState.black,monthEnd:vState.monthEnd,monthStart:vState.monthStart,repeat:!!vState.repeat,keepEnd:vState.keepEnd,balDate:vState.balDate,floatMonths:vState.floatMonths});store.set('useYourDaysInputs',inputs)}
 function loadV(){const p=store.get('useYourDaysPlan');if(p){if(p.v===2)Object.assign(vState,p);else{const wk=new Set(p.weeks||[]);for(const[k,t]of Object.entries(p.selected||{})){vState.selected[k]={t,f:1};if(wk.has(k))vState.selected[k].w=1}}}
  const o=store.get('useYourDaysInputs');if(!o)return;
  if(o.earned===undefined&&o.weeks)o.earned=+o.weeks*5*(+o.dayHours||7.5);
@@ -422,7 +422,7 @@ function runBank(y,use,start,credit,cap,floor=0){const P=planStart(y),E=win().e;
 function sim(y,S,extra){const pp=perPay();return runBank(y,useMap(y,S,'vacation',extra),(+$('startVacation').value||0)*uMul(),d=>isPayday(d)?pp:0,capH(),floorH())}
 function fsim(y,S,extra){const c=floatCredits(y);return runBank(y,useMap(y,S,'float',extra),(+$('floatTotal').value||0)*uMul(),(d,k)=>c[k]||0,fCapH())}
 function floorH(){return daily()?V().target:0}
-function keepH(){const{start,target}=V();return vState.repeat?Math.max(start,target):target}
+function keepH(){const{start,target}=V();return vState.repeat?(daily()&&vState.keepEnd!=null?vState.keepEnd:Math.max(start,target)):target}
 function usable(y){const{start,annual}=V(),k=keepH();if(!daily())return start+annual-k;const r=sim(y,{});return r.atP+r.credits-k}
 function floatUsable(y){if(!daily())return V().floatAvail;const r=fsim(y,{});return r.atP+r.credits}
 function snapMonday(k){let d=parse(k);const w=d.getDay();return addDays(d,w===0?1:w===6?2:1-w)}
@@ -446,7 +446,10 @@ function clickDay(k){const S=vState.selected,cur=S[k],m=vState.mode;
 function blackText(){const l=[...(vState.black||[])].sort((a,b)=>a-b).map(i=>Benefits.MONTHS[i]);if(vState.monthEnd)l.push('month-end');if(vState.monthStart)l.push('month-start');return l.length?` Avoiding ${Benefits.joinWords(l)}.`:''}
 const STYLES={fridays:'Fridays off',mondays:'Mondays off',smart:'Longest breaks for the fewest days',weeks:'Full weeks off'};
 /* ---------- plan builder ---------- */
-function buildPlan(){const before=JSON.stringify(vState.selected),{y,h,start,annual,target}=V(),floatAvail=floatUsable(y),hol=holWin(),S=vState.selected,strat=$('strategy').value,W=win();
+function buildPlan(){const before=JSON.stringify(vState.selected);vState.keepEnd=null;
+ if(daily()&&vState.repeat){buildOnce(before,true);const sl=sim(V().y,vState.selected).min-floorH();if(sl>=V().h/2-1e-9)vState.keepEnd=V().start-sl}
+ buildOnce(before,false)}
+function buildOnce(before,quiet){const{y,h,start,annual,target}=V(),floatAvail=floatUsable(y),hol=holWin(),S=vState.selected,strat=$('strategy').value,W=win();
  if(start+annual+floatAvail<=0){toast('Enter your vacation or personal time in step 1 first.');$('startVacation').focus();return}
  for(const k of Object.keys(S))if(k>=W.sk&&k<=W.ek)delete S[k];
  const ps=key(planStart(y)),use0=usable(y);let vac=Math.max(0,Math.floor(use0/h+1e-9)),flt=Math.floor(floatAvail/h+1e-9);const fltHalf=floatAvail-flt*h>=h/2-1e-9,notes=[];
@@ -485,7 +488,7 @@ function buildPlan(){const before=JSON.stringify(vState.selected),{y,h,start,ann
  const vacHalf=use0>0&&use0/h-Math.floor(use0/h+1e-9)>=.5-1e-9;
  const half=t=>{let d=W.e;while(d>=W.s&&!(d.getDay()===5&&free(key(d))))d=addDays(d,-1);if(d>=W.s&&(t==='float'?floatOK(key(d),h/2):fits(key(d),h/2)))S[key(d)]={t,f:.5}};
  if(fltHalf)half('float');if(vacHalf)half('vacation');
- saveV();render();if(innerWidth<1000)document.querySelector('#vacationView .metrics').scrollIntoView({behavior:'smooth'});
+ if(quiet)return;saveV();render();if(innerWidth<1000)document.querySelector('#vacationView .metrics').scrollIntoView({behavior:'smooth'});
  toast(notes[0]||`Plan built. It replaced any days you had planned for ${winLabel()}.`,()=>{vState.selected=JSON.parse(before);saveV();render()})}
 
 /* ---------- breaks ---------- */
@@ -529,8 +532,8 @@ function render(){const{y,h,start,annual}=V(),target=floorH(),K=keepH(),_rc=($('
  let al=[];
  if(end<0)al.push(['',`This plan uses ${fmtU(-end)} more vacation than you have.`]);
  else if(end>K+h/2-1e-9){const extra=Math.floor((end-K)/h*2+1e-9)/2;al.push(['',`You'd finish the year with ${fmtU(end)}${daily()?' in your bank':' of vacation'}. Add ${extra===.5?'a half day':num(extra)+' more days'} to get down to ${K?(vState.repeat?fmtU(K)+', where you started, so the plan repeats next year':'the '+fmtU(K)+' you want to save'):'zero'}.`])}
- else al.push(['good',vState.repeat?`On track: you'll end at ${fmtU(end)}, where you started, so you can take the same amount next year.`:K?`On track: you'll use your vacation and save ${fmtU(end)} for next year.`:`On track: you'll use all your vacation this year.`]);
-  if(end>=0&&annual>0){const nx=Math.max(0,end+annual-(vState.repeat?end:target)),diff=Math.floor((vac-nx)/h*2+1e-9)/2,keep=target?` while staying above ${fmtU(target)}`:'';al.push(['good',`Next year: you'll start with ${fmtU(end)} and earn ${fmtU(annual)}, so about ${num(Math.floor(nx/h*2+1e-9)/2)} vacation days${keep}.`+(diff>=.5?` This year has ${diff===.5?'a half day':num(diff)+' days'} more because it also uses the ${fmtU(Math.max(0,start-target))} you have above that now. After this year, each year settles at what you earn. To take the same amount every year, turn on "Same amount every year".`:` That matches this plan, so you can repeat it every year.`)])}
+ else al.push(['good',vState.repeat?`On track: you'll end at ${fmtU(end)}, so you can take the same amount next year.`:K?`On track: you'll use your vacation and save ${fmtU(end)} for next year.`:`On track: you'll use all your vacation this year.`]);
+  if(end>=0&&annual>0){if(vState.repeat&&daily()&&vState.keepEnd!=null&&start-end>=h/2-1e-9){const extra=start-end,nd=Math.floor(annual/h*2+1e-9)/2;al.push(['good',`Same every year: about ${num(nd)} vacation days a year. This year you also get a one-time ${num(Math.floor(extra/h*2+1e-9)/2)} extra days (${fmtU(extra)}), because your bank only needs about ${fmtU(end)} to repeat this plan every year without going under ${fmtU(target)}.`])}else{const nx=Math.max(0,end+annual-(vState.repeat?end:target)),diff=Math.floor((vac-nx)/h*2+1e-9)/2,keep=target?` while staying above ${fmtU(target)}`:'';al.push(['good',`Next year: you'll start with ${fmtU(end)} and earn ${fmtU(annual)}, so about ${num(Math.floor(nx/h*2+1e-9)/2)} vacation days${keep}.`+(diff>=.5?` This year has ${diff===.5?'a half day':num(diff)+' days'} more because it also uses the ${fmtU(Math.max(0,start-target))} you have above that now. After this year, each year settles at what you earn. To take the same amount every year, turn on "Same amount every year".`:` That matches this plan, so you can repeat it every year.`)])}}
  if(vac/h<10-1e-9&&(daily()||win().sk===key(D(y,0,1))))al.push(['',`You've planned ${num(vac/h)} vacation day${vac===h?'':'s'} ${daily()?'in the next 12 months':'this year'}. Most policies, and Ontario's employment rules, require taking at least 2 weeks (10 days) a year.`]);
  const fl=floatAvail-flt;if(fl<-1e-9)al.push(['',`You've planned ${fmtU(-fl)} more personal or float time than you have.`]);else if(fl>=h/2-1e-9)al.push(['',`${fmtU(fl)} of personal or float time isn't planned yet. It's usually lost if you don't use it.`]);
 if(sm){const P=planStart(y);
@@ -879,7 +882,7 @@ let resetArmed=false,resetTimer;
 $('resetAll').onclick=()=>{const b=$('resetAll');if(!resetArmed){resetArmed=true;b.textContent='Tap again to erase everything';b.classList.add('armed');clearTimeout(resetTimer);resetTimer=setTimeout(()=>{resetArmed=false;b.textContent='Start over';b.classList.remove('armed')},4000);return}
  ['useYourDaysPlan','useYourDaysInputs','useYourDaysBenefits','useYourDaysTab'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});location.reload()};
 $('redoV').onclick=()=>openPlanner('V',true);renderBlackPicker();renderFloatMonths();$('redoB').onclick=()=>openPlanner('B',true);$('icsBtnV').onclick=icsTimeOff;$('icsBtnB').onclick=icsCoverage;$('csvBtnB').onclick=exportCoverageCSV;
-$('repeatChk').onchange=()=>{vState.repeat=$('repeatChk').checked;saveV();render()};
+$('repeatChk').onchange=()=>{vState.repeat=$('repeatChk').checked;vState.keepEnd=null;saveV();render()};
 renderWeekInputs();renderHolidayPicker();renderBlackPicker();renderFloatMonths();render();initBenefits();
 show(store.get('useYourDaysTab')||'home');
 </script></body></html>
